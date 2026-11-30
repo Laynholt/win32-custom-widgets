@@ -39,7 +39,8 @@ float ToPixels(float dip, unsigned dpi);
 Gdiplus::Color GdiPlusColor(Color color);
 void Clear(HDC dc, const RECT& bounds, Color color);
 std::unique_ptr<Gdiplus::GraphicsPath> RoundedPath(const Gdiplus::RectF& bounds, float radius);
-void Fill(Gdiplus::Graphics& graphics, const Gdiplus::RectF& bounds, float radius, Color color);
+void Fill(Gdiplus::Graphics& graphics, const Gdiplus::RectF& bounds, float radius, Color color,
+          float inset = 0.0f);
 void Border(Gdiplus::Graphics& graphics, const Gdiplus::RectF& bounds, float radius, Color color,
             float width);
 void Text(HDC dc, std::wstring_view text, RECT bounds, HFONT font, Color color,

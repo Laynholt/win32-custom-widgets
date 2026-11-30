@@ -27,6 +27,8 @@ struct ComboState {
     HWND popup{};
     std::vector<HWND> observedAncestors;
     float popupHeightDip{240};
+    float imageSizeDip{18};
+    bool imageOnly{};
     bool hover{};
     bool pressed{};
 };
@@ -51,7 +53,7 @@ bool IsComboWindow(HWND window) {
 }
 
 std::intptr_t ItemId(const internal::ComboModel& model, int index) {
-    return index >= 0 && index < static_cast<int>(model.Items().size()) ? model.Items()[index].id : 0;
+    return index >= 0 && index < static_cast<int>(model.Items().size()) ? model.Items()[index].id : -1;
 }
 
 void NotifyChanged(HWND combo, int oldIndex, std::intptr_t oldId) {
@@ -91,7 +93,20 @@ void ClosePopup(HWND combo, bool commit, bool restoreFocus = true) {
     }
 }
 
-int RowHeight(HWND window) { return std::max(1, DipToPx(RowHeightDip, paint::Dpi(window))); }
+int RowHeight(HWND window) {
+    HWND combo = window;
+    if (!IsComboWindow(window)) {
+        const auto* popup = reinterpret_cast<const PopupState*>(
+            GetWindowLongPtrW(window, GWLP_USERDATA));
+        combo = popup ? popup->combo : nullptr;
+    }
+    const auto* state = combo ? State(combo) : nullptr;
+    const auto style = ResolveStyle(GetTheme(), internal::WindowStyleOverride(combo));
+    const auto height = state ? std::max(RowHeightDip, state->imageSizeDip +
+                                                       2 * style.paddingYDip)
+                              : RowHeightDip;
+    return std::max(1, DipToPx(height, paint::Dpi(window)));
+}
 
 int VisibleRows(HWND popup) {
     RECT bounds{};
@@ -143,7 +158,7 @@ void PaintCombo(HWND window, const ComboState& state) {
         const auto theme = GetTheme();
         const auto style = ResolveStyle(theme, internal::WindowStyleOverride(window));
         const bool enabled = IsWindowEnabled(window) != FALSE;
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        paint::Clear(buffer.dc(), bounds, style.surface);
         Gdiplus::Graphics graphics(buffer.dc());
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         const Gdiplus::RectF surface{0, 0, static_cast<float>(bounds.right),
@@ -152,36 +167,41 @@ void PaintCombo(HWND window, const ComboState& state) {
         const auto background = !enabled ? style.disabledSurface
                               : state.pressed ? style.pressed
                               : state.hover || state.popup ? style.hover : style.background;
-        paint::Fill(graphics, surface, radius, background);
-        paint::Border(graphics, surface, radius, style.border,
-                      paint::ToPixels(style.borderWidthDip, dpi));
+        const float borderWidth = paint::ToPixels(style.borderWidthDip, dpi);
+        paint::Fill(graphics, surface, radius, background, borderWidth * 0.5f);
+        paint::Border(graphics, surface, radius, style.border, borderWidth);
 
         const int padding = DipToPx(style.paddingXDip, dpi);
-        const int chevronWidth = DipToPx(20, dpi);
-        RECT textBounds{padding, 0, bounds.right - padding - chevronWidth, bounds.bottom};
+        // Image-only pickers hug their image: a narrow chevron tucked against the right edge.
+        const int chevronWidth = DipToPx(state.imageOnly ? 14.0f : 20.0f, dpi);
+        const int chevronPadding = state.imageOnly ? DipToPx(2, dpi) : padding;
+        RECT textBounds{padding, 0, bounds.right - chevronPadding - chevronWidth, bounds.bottom};
         const int selected = state.model.Selection();
         if (selected >= 0) {
             const auto& item = state.model.Items()[selected];
             const auto textColor = enabled ? style.text : style.disabledText;
             if (item.image.kind == ImageSource::Kind::Builtin || item.image.handle) {
-                const int size = std::min(DipToPx(18, dpi),
-                                          static_cast<int>(bounds.bottom) - 2 * padding);
+                const int size = std::max(0, std::min(DipToPx(state.imageSizeDip, dpi),
+                    static_cast<int>(bounds.bottom) - 2 * DipToPx(style.paddingYDip, dpi)));
                 RECT imageBounds{textBounds.left, (bounds.bottom - size) / 2,
                                  textBounds.left + size, (bounds.bottom + size) / 2};
                 paint::Image(buffer.dc(), item.image, imageBounds, textColor);
                 textBounds.left = imageBounds.right + DipToPx(style.spacingDip, dpi);
             }
-            paint::Text(buffer.dc(), item.text, textBounds, paint::Font(style.font, dpi),
+            if (!state.imageOnly) paint::Text(buffer.dc(), item.text, textBounds, paint::Font(style.font, dpi),
                         textColor,
                         DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
         }
 
-        const float centerX = static_cast<float>(bounds.right - padding - chevronWidth / 2);
+        const float centerX = static_cast<float>(bounds.right - chevronPadding - chevronWidth / 2);
         const float centerY = static_cast<float>(bounds.bottom) / 2.0f;
-        Gdiplus::Pen pen(paint::GdiPlusColor(enabled ? style.text : style.disabledText),
-                         std::max(1.0f, paint::ToPixels(style.borderWidthDip, dpi)));
-        graphics.DrawLine(&pen, centerX - 4, centerY - 2, centerX, centerY + 2);
-        graphics.DrawLine(&pen, centerX, centerY + 2, centerX + 4, centerY - 2);
+        const float arm = paint::ToPixels(state.imageOnly ? 3.0f : 4.0f, dpi);
+        Gdiplus::Pen pen(paint::GdiPlusColor(enabled ? style.mutedText : style.disabledText),
+                         std::max(1.0f, paint::ToPixels(1.5f, dpi)));
+        pen.SetStartCap(Gdiplus::LineCapRound);
+        pen.SetEndCap(Gdiplus::LineCapRound);
+        graphics.DrawLine(&pen, centerX - arm, centerY - arm / 2, centerX, centerY + arm / 2);
+        graphics.DrawLine(&pen, centerX, centerY + arm / 2, centerX + arm, centerY - arm / 2);
         if (GetFocus() == window) {
             paint::Border(graphics, surface, radius, style.focus,
                          paint::ToPixels(style.focusWidthDip, dpi));
@@ -226,7 +246,8 @@ void PaintPopup(HWND window, const PopupState& popupState) {
                             (row + 1) * rowHeight};
             const auto& item = comboState->model.Items()[index];
             if (item.image.kind == ImageSource::Kind::Builtin || item.image.handle) {
-                const int size = std::min(DipToPx(18, dpi), rowHeight - 2 * padding);
+                const int size = std::max(0, std::min(DipToPx(comboState->imageSizeDip, dpi),
+                    rowHeight - 2 * DipToPx(style.paddingYDip, dpi)));
                 RECT imageBounds{textBounds.left, row * rowHeight + (rowHeight - size) / 2,
                                  textBounds.left + size,
                                  row * rowHeight + (rowHeight + size) / 2};
@@ -257,22 +278,25 @@ RECT PopupBounds(HWND combo, const ComboState& state) {
     RECT comboBounds{};
     GetWindowRect(combo, &comboBounds);
     const auto dpi = paint::Dpi(combo);
-    const int rowHeight = DipToPx(RowHeightDip, dpi);
+    const int rowHeight = RowHeight(combo);
     const int desired = std::max(rowHeight, DipToPx(state.popupHeightDip, dpi));
-    const int height = std::min(desired,
-                                rowHeight * static_cast<int>(state.model.Items().size()));
-    RECT popupBounds{comboBounds.left, comboBounds.bottom, comboBounds.right,
-                     comboBounds.bottom + height};
+    int rows = std::min(desired / rowHeight, static_cast<int>(state.model.Items().size()));
+    const auto popupWidth = std::max(comboBounds.right - comboBounds.left,
+        state.imageOnly ? static_cast<LONG>(DipToPx(320, dpi)) : 0L);
     MONITORINFO monitor{sizeof(monitor)};
-    GetMonitorInfoW(MonitorFromRect(&popupBounds, MONITOR_DEFAULTTONEAREST), &monitor);
-    if (popupBounds.bottom > monitor.rcWork.bottom) {
-        popupBounds.top = comboBounds.top - height;
-        popupBounds.bottom = comboBounds.top;
-    }
+    GetMonitorInfoW(MonitorFromRect(&comboBounds, MONITOR_DEFAULTTONEAREST), &monitor);
+    const int below = std::max(0L, monitor.rcWork.bottom - comboBounds.bottom);
+    const int above = std::max(0L, comboBounds.top - monitor.rcWork.top);
+    const bool openAbove = below < rows * rowHeight && above > below;
+    const int available = openAbove ? above : below;
+    rows = std::min(rows, std::max(1, available / rowHeight));
+    const int height = std::min(rows * rowHeight, available);
+    const LONG top = openAbove ? comboBounds.top - height : comboBounds.bottom;
+    RECT popupBounds{comboBounds.left, top, comboBounds.left + popupWidth, top + height};
     popupBounds.left = std::clamp(popupBounds.left, monitor.rcWork.left,
                                   std::max(monitor.rcWork.left,
                                            monitor.rcWork.right - (popupBounds.right - popupBounds.left)));
-    popupBounds.right = popupBounds.left + (comboBounds.right - comboBounds.left);
+    popupBounds.right = std::min(monitor.rcWork.right, popupBounds.left + popupWidth);
     return popupBounds;
 }
 
@@ -364,6 +388,8 @@ LRESULT ComboProcImpl(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
         created->model.SetItems(options->items);
         created->model.SetSelection(options->selectedIndex);
         created->popupHeightDip = options->popupHeightDip;
+        created->imageSizeDip = options->imageSizeDip;
+        created->imageOnly = options->imageOnly;
         internal::RegisterWindow(window);
         state = created.release();
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
@@ -661,7 +687,9 @@ HWND CreateComboBox(const ComboBoxOptions& options) {
         return nullptr;
     }
     if (options.selectedIndex < -1 || options.selectedIndex >= static_cast<int>(options.items.size()) ||
-        !std::isfinite(options.popupHeightDip) || options.popupHeightDip <= 0) {
+        !std::isfinite(options.popupHeightDip) || options.popupHeightDip <= 0 ||
+        !std::isfinite(options.imageSizeDip) || options.imageSizeDip <= 0 ||
+        options.imageSizeDip > 256) {
         SetLastError(ERROR_INVALID_PARAMETER);
         return nullptr;
     }

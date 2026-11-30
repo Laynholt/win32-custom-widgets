@@ -37,6 +37,7 @@ inline StyleOverride OverlayStyle(StyleOverride result, const StyleOverride& loc
     WCW_OVERLAY(focusWidthDip); WCW_OVERLAY(paddingXDip); WCW_OVERLAY(paddingYDip);
     WCW_OVERLAY(spacingDip); WCW_OVERLAY(controlHeightDip); WCW_OVERLAY(cornerRadiusDip);
     WCW_OVERLAY(trackThicknessDip); WCW_OVERLAY(thumbSizeDip); WCW_OVERLAY(indicatorSizeDip);
+    WCW_OVERLAY(surface);
 #undef WCW_OVERLAY
     return result;
 }
@@ -67,6 +68,7 @@ bool RegisterScrollViewClasses();
 bool RegisterTooltipClass();
 bool RegisterMenuClass();
 bool RegisterMenuBarClass();
+bool RegisterSegmentedControlClass();
 struct PopupMenuResult {
     bool shown{};
     int nextTopIndex{-1};
@@ -109,6 +111,9 @@ inline constexpr UINT MenuBarSetItemsMessage = WM_APP + 0x58B;
 inline constexpr UINT MenuBarHitTestMessage = WM_APP + 0x58C;
 inline constexpr UINT MenuBarNextItemMessage = WM_APP + 0x58D;
 inline constexpr UINT SetAccessibleNameMessage = WM_APP + 0x58E;
+inline constexpr UINT SegmentSetSelectionMessage = WM_APP + 0x58F;
+inline constexpr UINT SegmentGetSelectionMessage = WM_APP + 0x590;
+inline constexpr UINT SegmentSetEnabledMessage = WM_APP + 0x591;
 
 HWND CreateNumericBoxWindow(const NumericBoxOptions& options);
 bool IsTextBoxWindow(HWND window, bool numericOnly = false);

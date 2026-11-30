@@ -76,7 +76,10 @@ Layout MeasureLayout(HWND window, const std::vector<MenuItem>& items,
     result.paddingX = DipToPx(style.paddingXDip, dpi);
     result.paddingY = DipToPx(style.paddingYDip, dpi);
     result.spacing = DipToPx(style.spacingDip, dpi);
-    result.imageWidth = DipToPx(ImageWidthDip, dpi);
+    // shortcut: a toggle item that starts unchecked gets no column, so its text shifts once checked; add a "checkable" flag if that matters.
+    result.imageWidth = std::ranges::any_of(items, [](const auto& item) {
+        return !item.separator && (item.checked || item.image.kind != ImageSource::Kind::None);
+    }) ? DipToPx(ImageWidthDip, dpi) : 0;
     result.chevronWidth = std::ranges::any_of(items, [](const auto& item) {
         return !item.separator && !item.children.empty();
     }) ? DipToPx(ChevronWidthDip, dpi) : 0;
@@ -92,7 +95,8 @@ Layout MeasureLayout(HWND window, const std::vector<MenuItem>& items,
     }
     ReleaseDC(window, dc);
 
-    result.width = result.paddingX * 2 + result.imageWidth + result.spacing + result.labelWidth;
+    result.width = result.paddingX * 2 + result.labelWidth +
+                   (result.imageWidth ? result.imageWidth + result.spacing : 0);
     if (result.shortcutWidth) result.width += result.spacing + result.shortcutWidth;
     if (result.chevronWidth) result.width += result.spacing + result.chevronWidth;
     result.width = (std::max)(result.width, DipToPx(96, dpi));
@@ -707,7 +711,7 @@ void PopupController::Paint(HWND window) {
                 if (item.checked) DrawCheck(graphics, imageBounds, textColor, penWidth);
                 else if (item.image.kind != ImageSource::Kind::None)
                     paint::Image(buffer.dc(), item.image, imageBounds, textColor);
-                x += layout.imageWidth + layout.spacing;
+                if (layout.imageWidth) x += layout.imageWidth + layout.spacing;
                 const int right = (std::max)(x, static_cast<int>(bounds.right) - layout.paddingX);
                 const int chevronBlock = layout.chevronWidth
                                                ? layout.spacing + layout.chevronWidth : 0;

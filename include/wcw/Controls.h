@@ -133,6 +133,8 @@ struct ComboBoxOptions : ControlOptions {
     std::vector<ComboItem> items;
     int selectedIndex{-1};
     float popupHeightDip{240};
+    float imageSizeDip{18};
+    bool imageOnly{};
 };
 
 struct TabItem {
@@ -144,6 +146,19 @@ struct TabItem {
 // or repaint its own content. Items must be nonempty; the initial index is clamped.
 struct TabControlOptions : ControlOptions {
     std::vector<TabItem> items;
+    int selectedIndex{};
+};
+
+struct SegmentItem {
+    std::wstring text;
+    std::intptr_t id{};
+    bool enabled{true};
+};
+
+// One row of mutually exclusive, equal-width choices. The parent handles WCN_SELECTION_CHANGED.
+// Items must be nonempty and stay fixed for the control's lifetime; the initial index is clamped.
+struct SegmentedControlOptions : ControlOptions {
+    std::vector<SegmentItem> items;
     int selectedIndex{};
 };
 
@@ -246,6 +261,12 @@ HWND CreateTabControl(const TabControlOptions& options);
 // Notifies synchronously on a change; selecting the current tab is a no-op.
 bool SetTabSelection(HWND tabControl, int index);
 int GetTabSelection(HWND tabControl);
+HWND CreateSegmentedControl(const SegmentedControlOptions& options);
+// Notifies synchronously on a change; selecting the current index is a no-op. Disabled items can
+// still be selected programmatically.
+bool SetSegmentSelection(HWND segmentedControl, int index);
+int GetSegmentSelection(HWND segmentedControl);
+bool SetSegmentEnabled(HWND segmentedControl, int index, bool enabled);
 HWND CreateScrollView(const ScrollViewOptions& options);
 bool SetScrollContentExtent(HWND scrollView, ScrollExtentDip extent);
 bool SetScrollOffset(HWND scrollView, ScrollOffsetDip offset);

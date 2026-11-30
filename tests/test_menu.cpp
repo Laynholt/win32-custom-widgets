@@ -384,7 +384,8 @@ void CALLBACK CheckMenuLabelRendering(HWND owner, UINT, UINT_PTR timer, DWORD) {
         for (int row = 0; row < static_cast<int>(labels.size()); ++row) {
             long left{}, top{}, width{}, height{};
             CHECK(accessible->accLocation(&left, &top, &width, &height, Child(row + 1)) == S_OK);
-            RECT text{wcw::DipToPx(20, dpi), top - capturedPopup.top, client.right,
+            // No item has a check or image, so no icon column is reserved and the label starts at 0.
+            RECT text{0, top - capturedPopup.top, client.right,
                       top - capturedPopup.top + height};
             auto drawBounds = text;
             DrawTextW(expected, labels[row], -1, &drawBounds,

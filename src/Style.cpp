@@ -26,6 +26,7 @@ ResolvedStyle ResolveStyle(const Theme& theme, const StyleOverride& local) {
         local.trackThicknessDip.value_or(theme.metrics.trackThicknessDip),
         local.thumbSizeDip.value_or(theme.metrics.thumbSizeDip),
         local.indicatorSizeDip.value_or(theme.metrics.indicatorSizeDip),
+        local.surface.value_or(theme.palette.window),
     };
 }
 

@@ -104,8 +104,13 @@ void OnEditChanged(HWND window, TextBoxState& state) {
         const auto before = state.numeric->CommittedValue();
         const auto parsed = state.numeric->SetText(text);
         state.validationError = parsed == internal::NumericTextState::Invalid;
-        if (parsed == internal::NumericTextState::Valid) {
+        // SetWindowText moves the caret to 0, so only rewrite when clamping changed the text.
+        if (parsed == internal::NumericTextState::Valid && state.numeric->Text() != text) {
             SetEditText(state, state.numeric->Text());
+            const auto end = GetWindowTextLengthW(state.edit);
+            SendMessageW(state.edit, EM_SETSEL, end, end);
+        }
+        if (parsed == internal::NumericTextState::Valid) {
             if (state.numeric->CommittedValue() != before)
                 NotifyValue(window, state.numeric->CommittedValue());
         }
@@ -139,14 +144,17 @@ void PaintTextBox(HWND window, TextBoxState& state) {
         const Gdiplus::RectF shape{0, 0, static_cast<float>(bounds.right),
                                    static_cast<float>(bounds.bottom)};
         const auto radius = paint::ToPixels(style.cornerRadiusDip, dpi);
+        paint::Clear(buffer.dc(), bounds, style.surface);
         Gdiplus::Graphics graphics(buffer.dc());
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+        graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        const float borderWidth = paint::ToPixels(style.borderWidthDip, dpi);
         paint::Fill(graphics, shape, radius,
-                    IsWindowEnabled(window) ? style.background : style.disabledSurface);
+                    IsWindowEnabled(window) ? style.background : style.disabledSurface,
+                    borderWidth * 0.5f);
         paint::Border(graphics, shape, radius,
                       state.validationError ? style.danger : style.border,
-                      paint::ToPixels(style.borderWidthDip, dpi));
+                      borderWidth);
         if (GetFocus() == state.edit)
             paint::Border(graphics, shape, radius, style.focus,
                          paint::ToPixels(style.focusWidthDip, dpi));

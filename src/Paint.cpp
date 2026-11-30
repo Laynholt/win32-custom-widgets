@@ -79,21 +79,39 @@ std::unique_ptr<Gdiplus::GraphicsPath> RoundedPath(const Gdiplus::RectF& bounds,
     return path;
 }
 
-void Fill(Gdiplus::Graphics& graphics, const Gdiplus::RectF& bounds, float radius, Color color) {
+void Fill(Gdiplus::Graphics& graphics, const Gdiplus::RectF& bounds, float radius, Color color,
+          float inset) {
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+    auto rect = bounds;
+    if (inset > 0.0f) {
+        rect.X += inset;
+        rect.Y += inset;
+        rect.Width = (std::max)(0.0f, rect.Width - inset * 2.0f);
+        rect.Height = (std::max)(0.0f, rect.Height - inset * 2.0f);
+        radius = (std::max)(0.0f, radius - inset);
+    }
+    if (rect.Width <= 0.0f || rect.Height <= 0.0f) return;
     Gdiplus::SolidBrush brush(GdiPlusColor(color));
-    const auto path = RoundedPath(bounds, radius);
+    const auto path = RoundedPath(rect, radius);
     graphics.FillPath(&brush, path.get());
 }
 
 void Border(Gdiplus::Graphics& graphics, const Gdiplus::RectF& bounds, float radius, Color color,
             float width) {
     if (width <= 0) return;
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
     Gdiplus::Pen pen(GdiPlusColor(color), width);
-    pen.SetAlignment(Gdiplus::PenAlignmentInset);
+    pen.SetAlignment(Gdiplus::PenAlignmentCenter);
+    const float half = width * 0.5f;
     auto outline = bounds;
-    outline.Width = (std::max)(0.0f, outline.Width - 1.0f);
-    outline.Height = (std::max)(0.0f, outline.Height - 1.0f);
-    const auto path = RoundedPath(outline, radius);
+    outline.X += half;
+    outline.Y += half;
+    outline.Width = (std::max)(0.0f, outline.Width - width);
+    outline.Height = (std::max)(0.0f, outline.Height - width);
+    const float innerRadius = (std::max)(0.0f, radius - half);
+    const auto path = RoundedPath(outline, innerRadius);
     graphics.DrawPath(&pen, path.get());
 }
 

@@ -46,6 +46,10 @@ void UpdateWindowRegion(HWND window) {
     const int height = bounds.bottom - bounds.top;
     const auto found = State().overrides.find(window);
     const auto local = found == State().overrides.end() ? StyleOverride{} : found->second;
+    if (local.surface) {
+        SetWindowRgn(window, nullptr, TRUE);
+        return;
+    }
     const auto style = ResolveStyle(State().theme, local);
     const int radius = (std::max)(
         0, (std::min)({DipToPx(style.cornerRadiusDip, paint::Dpi(window)), width / 2, height / 2}));
@@ -102,7 +106,7 @@ bool Initialize(HINSTANCE instance) {
         !internal::RegisterSliderClass() || !internal::RegisterProgressBarClass() ||
         !internal::RegisterComboBoxClasses() || !internal::RegisterScrollViewClasses() ||
         !internal::RegisterTooltipClass() || !internal::RegisterMenuClass() ||
-        !internal::RegisterMenuBarClass()) {
+        !internal::RegisterMenuBarClass() || !internal::RegisterSegmentedControlClass()) {
         Gdiplus::GdiplusShutdown(state.gdiplusToken);
         state.gdiplusToken = 0;
         state.instance = nullptr;

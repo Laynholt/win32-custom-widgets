@@ -26,11 +26,12 @@ enum class AccessibleKind {
     Tooltip,
     Menu,
     MenuBar,
+    SegmentedControl,
 };
 
 struct AccessibleMenuItem {
     std::wstring text;
-    RECT screenBounds{};
+    RECT screenBounds{}; // Client coordinates for SegmentedControl, which moves with its parent.
     int row{};
     bool enabled{};
     bool checked{};
@@ -50,6 +51,11 @@ void UpdateMenuAccessibility(HWND window, std::vector<AccessibleMenuItem> items,
                              int focusedChild);
 void UpdateMenuBarAccessibility(HWND window, std::vector<AccessibleMenuItem> items,
                                 int focusedChild);
+// The control's own name comes from options; items become radio-button children.
+void RegisterSegmentedAccessibility(HWND window, const ControlOptions& options,
+                                    std::vector<AccessibleMenuItem> items);
+void UpdateSegmentedAccessibility(HWND window, std::vector<AccessibleMenuItem> items,
+                                  int focusedChild);
 bool HandleAccessibilityMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam,
                                 LRESULT& result);
 void DestroyAccessibility(HWND window);

@@ -60,7 +60,7 @@ their parts can have independent colors, thicknesses, and corner radii.
 ## Controls and events
 
 The public gallery includes Button (text, icon, or both), MenuBar, Label, ImageView, Separator, Panel,
-TextBox, NumericBox, Checkbox, Toggle, Slider, ProgressBar, ComboBox, TabControl, ScrollView, and Tooltip. TextBox uses
+TextBox, NumericBox, Checkbox, Toggle, Slider, ProgressBar, ComboBox, TabControl, SegmentedControl, ScrollView, and Tooltip. TextBox uses
 native text services while its visible frame, states, and validation treatment are custom painted.
 
 | Control | Features | Public APIs |
@@ -79,6 +79,7 @@ native text services while its visible frame, states, and validation treatment a
 | ProgressBar | Clamped determinate value or indeterminate animation while visible and enabled | `CreateProgressBar`, `SetProgressValue`, `GetProgressValue`, `SetProgressIndeterminate` |
 | ComboBox | Text/icon/ID items, custom popup, scrolling, arrows/Home/End/Enter/Escape and prefix search | `CreateComboBox`, `SetComboItems`, `SetComboSelection`, `GetComboSelection` |
 | TabControl | Fixed items with text/IDs, equal-width tabs, native keyboard navigation, custom appearance | `CreateTabControl`, `SetTabSelection`, `GetTabSelection` |
+| SegmentedControl | One rounded track of equal-width exclusive choices, selected pill, per-item disabling, arrows/Home/End | `CreateSegmentedControl`, `SetSegmentSelection`, `GetSegmentSelection`, `SetSegmentEnabled` |
 | ScrollView | Child HWND container, content extent/offset, wheel/keyboard input, draggable custom scrollbars | `CreateScrollView`, `GetScrollContentWindow`, `SetScrollContentExtent`, `SetScrollOffset`, `GetScrollOffset` |
 | Tooltip | Wrapped non-activating popup, initial/reshow/autopop delays, maximum width and local appearance | `AttachTooltip`, `DetachTooltip`, `HideAllTooltips` |
 
@@ -240,6 +241,34 @@ enough width for its captions (long text is ellipsized); the tab strip does
 not add a scrolling or closable tab bar. Reposition the strip and page windows on resize/DPI
 changes, just like other WCW controls.
 
+### Segmented control
+
+`SegmentedControl` is a single HWND with one tab stop: a rounded track split into equal-width
+choices, with the selected one shown as a `selected` pill inset 3 DIP from the segment edges.
+Hover/pressed pills use `hover`/`pressed`; the focus ring surrounds the selected pill.
+
+```cpp
+wcw::SegmentedControlOptions period;
+period.parent = window;
+period.id = 102;
+period.bounds = {20, 80, 300, 34};
+period.style = WS_VISIBLE;
+period.accessibleName = L"Period";
+period.items = {{L"Day", 1}, {L"Week", 2, false}, {L"Month", 3}};
+HWND segments = wcw::CreateSegmentedControl(period);
+
+// In the parent's WM_NOTIFY:
+if (const auto* change = wcw::DecodeSelectionChangedNotification(lParam, segments))
+    ApplyPeriod(change->newId);
+```
+
+Clicking an enabled item or using Left/Right/Up/Down/Home/End selects it and notifies
+immediately; disabled items are skipped and arrows stop at the ends. Space and Enter do nothing.
+`SetSegmentSelection` notifies synchronously on a change, may select a disabled item and
+rejects out-of-range indices with `ERROR_INVALID_PARAMETER`. `SetSegmentEnabled` changes one
+item's availability without a notification. Items must be nonempty and stay fixed; the initial
+index is clamped. MSAA exposes a grouping with one radio-button child per item.
+
 ### Notifications and accessibility
 
 Buttons send `WM_COMMAND` with `BN_CLICKED`. Structured changes arrive through `WM_NOTIFY`:
@@ -248,14 +277,16 @@ Buttons send `WM_COMMAND` with `BN_CLICKED`. Structured changes arrive through `
 | --- | --- | --- |
 | `WCN_VALUE_CHANGED` | `ValueChangedNotification::value` | `DecodeValueChangedNotification(lParam, source)` |
 | `WCN_CHECK_CHANGED` | `CheckChangedNotification::checked` | `DecodeCheckChangedNotification(lParam, source)` |
-| `WCN_SELECTION_CHANGED` | `SelectionChangedNotification::oldIndex/newIndex/oldId/newId` | `DecodeSelectionChangedNotification(lParam, source)` |
+| `WCN_SELECTION_CHANGED` | `SelectionChangedNotification::oldIndex/newIndex/oldId/newId` (index and id are `-1` when nothing is selected) | `DecodeSelectionChangedNotification(lParam, source)` |
 
 Decoders return a const payload pointer only when the code and expected source HWND match;
 otherwise they return null. Supply a valid payload from the current `WM_NOTIFY` handler and
 consume it during that call. These helpers do not validate arbitrary memory addresses or
 authenticate externally constructed messages. NumericBox and Slider produce value notifications;
-Checkbox/Toggle produce check notifications; ComboBox/TabControl produce selection notifications.
-Programmatic Slider/Checkbox/Toggle setters are silent; NumericBox, ComboBox and TabControl setters
+Checkbox/Toggle produce check notifications; ComboBox/TabControl/SegmentedControl produce selection
+notifications.
+Programmatic Slider/Checkbox/Toggle setters are silent; NumericBox, ComboBox, TabControl and
+SegmentedControl setters
 notify synchronously on a change. Handle source HWNDs separately when several controls share a code.
 
 Controls expose names, roles, states, values, focus and applicable default actions through MSAA

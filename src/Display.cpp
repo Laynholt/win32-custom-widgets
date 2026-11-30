@@ -89,20 +89,23 @@ void PaintDisplay(HWND window, const DisplayState& state) {
         const auto height = static_cast<float>(bounds.bottom);
         const Gdiplus::RectF shape{0, 0, width, height};
         const auto radius = paint::ToPixels(style.cornerRadiusDip, dpi);
+        paint::Clear(buffer.dc(), bounds, style.surface);
         Gdiplus::Graphics graphics(buffer.dc());
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+        graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
 
         const auto background = state.kind == DisplayKind::Panel
                                     ? local.background.value_or(theme.palette.panel)
                                     : style.background;
+        const float borderWidth = state.kind == DisplayKind::Panel
+                                      ? paint::ToPixels(style.borderWidthDip, dpi)
+                                      : 0.0f;
         if (radius > 0)
-            paint::Fill(graphics, shape, radius, background);
+            paint::Fill(graphics, shape, radius, background, borderWidth * 0.5f);
         else
             paint::Clear(buffer.dc(), bounds, background);
         if (state.kind == DisplayKind::Panel)
-            paint::Border(graphics, shape, radius, style.border,
-                          paint::ToPixels(style.borderWidthDip, dpi));
+            paint::Border(graphics, shape, radius, style.border, borderWidth);
 
         if (state.kind == DisplayKind::Label) {
             wchar_t text[1024]{};
@@ -167,6 +170,12 @@ LRESULT DisplayProcImpl(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     case WM_SETFOCUS:
         SetFocus(GetParent(window));
         return 0;
+    case WM_SETTEXT: {
+        // DefWindowProc stores the text but never repaints a custom-drawn control.
+        const auto result = DefWindowProcW(window, message, wParam, lParam);
+        InvalidateRect(window, nullptr, FALSE);
+        return result;
+    }
     case WM_PAINT:
         if (state) PaintDisplay(window, *state);
         return 0;

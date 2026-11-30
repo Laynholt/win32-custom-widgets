@@ -78,31 +78,38 @@ void PaintControl(HWND window, const BooleanState& state) {
         const auto theme = GetTheme();
         const auto style = ResolveStyle(theme, internal::WindowStyleOverride(window));
         const auto enabled = IsWindowEnabled(window) != FALSE;
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        paint::Clear(buffer.dc(), bounds,
+                     internal::WindowStyleOverride(window).background.value_or(theme.palette.window));
         Gdiplus::Graphics graphics(buffer.dc());
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 
         const float height = static_cast<float>(bounds.bottom - bounds.top);
         const float indicatorHeight = std::min(height, paint::ToPixels(style.indicatorSizeDip, dpi));
-        const float indicatorWidth = state.toggle ? indicatorHeight * 1.8f : indicatorHeight;
+        const float indicatorWidth = state.toggle
+            ? (GetWindowTextLengthW(window) == 0
+                ? std::max(indicatorHeight, static_cast<float>(bounds.right) - 4.0f)
+                : indicatorHeight * 1.8f)
+            : indicatorHeight;
         const Gdiplus::RectF indicator{2.0f, (height - indicatorHeight) / 2.0f,
                                       indicatorWidth, indicatorHeight};
         const auto active = !enabled ? style.disabledSurface
                           : state.mousePressed || state.keyboardPressed ? style.pressed
                           : state.checked ? style.accent
                           : state.hover ? style.hover : style.background;
-        const float radius = paint::ToPixels(style.cornerRadiusDip, dpi);
-        paint::Fill(graphics, indicator, radius, active);
-        paint::Border(graphics, indicator, radius, style.border,
-                      paint::ToPixels(style.borderWidthDip, dpi));
+        const float radius = state.toggle ? indicatorHeight / 2.0f
+                                          : paint::ToPixels(style.cornerRadiusDip, dpi);
+        const float borderWidth = paint::ToPixels(style.borderWidthDip, dpi);
+        paint::Fill(graphics, indicator, radius, active, borderWidth * 0.5f);
+        paint::Border(graphics, indicator, radius, style.border, borderWidth);
 
         if (state.toggle) {
             const float inset = indicatorHeight * .15f;
             const float diameter = indicatorHeight - inset * 2.0f;
             const float x = state.checked ? indicator.GetRight() - inset - diameter
                                           : indicator.X + inset;
-            Gdiplus::SolidBrush thumb(paint::GdiPlusColor(enabled ? theme.palette.text
-                                                                 : style.disabledText));
+            const auto thumbColor = !enabled ? style.disabledText
+                : state.checked ? Color::FromRgb(250, 250, 247) : style.mutedText;
+            Gdiplus::SolidBrush thumb(paint::GdiPlusColor(thumbColor));
             graphics.FillEllipse(&thumb, x, indicator.Y + inset, diameter, diameter);
         } else if (state.checked) {
             Gdiplus::Pen check(paint::GdiPlusColor(theme.palette.window),

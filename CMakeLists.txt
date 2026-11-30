@@ -7,7 +7,7 @@ add_library(Win32CustomWidgets STATIC src/Theme.cpp src/Style.cpp src/Geometry.c
                                       src/BooleanControl.cpp src/Slider.cpp src/ProgressBar.cpp
                                       src/ComboModel.cpp src/ComboBox.cpp src/ScrollModel.cpp
                                       src/ScrollView.cpp src/TabControl.cpp src/Tooltip.cpp src/MenuModel.cpp src/Menu.cpp
-                                      src/MenuBar.cpp)
+                                      src/MenuBar.cpp src/SegmentedControl.cpp)
 add_library(Win32CustomWidgets::Win32CustomWidgets ALIAS Win32CustomWidgets)
 target_include_directories(Win32CustomWidgets PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
@@ -47,6 +47,7 @@ wcw_add_test(AccessibilityTests tests/test_accessibility.cpp)
 wcw_add_test(MenuTests tests/test_menu.cpp)
 wcw_add_test(MenuBarTests tests/test_menu_bar.cpp)
 wcw_add_test(TabControlTests tests/test_tab_control.cpp)
+wcw_add_test(SegmentedControlTests tests/test_segmented_control.cpp)
 wcw_add_test(ControlApiTests tests/test_control_api.cpp)
 
 add_test(NAME ConsumerSmoke

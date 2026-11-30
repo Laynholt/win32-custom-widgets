@@ -93,12 +93,13 @@ void PaintButton(HWND window, ButtonState& state) {
                               : state.hover   ? style.hover
                               : state.checked ? style.selected
                                               : style.background;
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        paint::Clear(buffer.dc(), bounds, style.surface);
         Gdiplus::Graphics graphics(buffer.dc());
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        paint::Fill(graphics, shape, radius, background);
-        paint::Border(graphics, shape, radius, style.border,
-                      paint::ToPixels(style.borderWidthDip, dpi));
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+        graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        const float borderWidth = paint::ToPixels(style.borderWidthDip, dpi);
+        paint::Fill(graphics, shape, radius, background, borderWidth * 0.5f);
+        paint::Border(graphics, shape, radius, style.border, borderWidth);
 
         RECT content = bounds;
         const int padding = DipToPx(style.paddingXDip, dpi);

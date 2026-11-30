@@ -238,6 +238,7 @@ int main() {
     CHECK(notifications == beforePreservedItems + 1);
     CHECK(lastNotification.oldId == 404);
     CHECK(lastNotification.newIndex == -1);
+    CHECK(lastNotification.newId == -1);
     CHECK(wcw::SetComboSelection(combo, 0));
 
     SendMessageW(combo, WM_KEYDOWN, VK_F4, 0);
@@ -332,12 +333,13 @@ int main() {
     SendMessageW(partialRowCombo, WM_KEYDOWN, VK_F4, 0);
     popup = FindPopup();
     GetClientRect(popup, &popupBounds);
+    // The popup is trimmed to whole rows: 50 DIP fits one 36 DIP row, never a clipped second one.
+    CHECK(popupBounds.bottom == MulDiv(36, static_cast<int>(GetDpiForWindow(popup)), 96));
     SendMessageW(popup, WM_LBUTTONDOWN, MK_LBUTTON,
                  MAKELPARAM(10, popupBounds.bottom - 2));
     SendMessageW(popup, WM_LBUTTONUP, 0, MAKELPARAM(10, popupBounds.bottom - 2));
-    CHECK(FindPopup() == popup);
+    CHECK(FindPopup() == nullptr);
     CHECK(wcw::GetComboSelection(partialRowCombo) == 0);
-    SendMessageW(popup, WM_KEYDOWN, VK_ESCAPE, 0);
     DestroyWindow(partialRowCombo);
 
     SendMessageW(combo, WM_KEYDOWN, VK_F4, 0);

@@ -30,7 +30,18 @@ void Pump(DWORD milliseconds = 0) {
     } while (true);
 }
 
-HWND Popup() { return FindWindowW(PopupClass, nullptr); }
+// Only this thread's popup: FindWindow would also catch tooltips of any running wcw app.
+HWND Popup() {
+    HWND found{};
+    EnumThreadWindows(GetCurrentThreadId(), [](HWND window, LPARAM result) {
+        wchar_t name[64]{};
+        GetClassNameW(window, name, 64);
+        if (lstrcmpW(name, PopupClass) != 0) return TRUE;
+        *reinterpret_cast<HWND*>(result) = window;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&found));
+    return found;
+}
 
 struct ThreadCheck {
     HWND target{};

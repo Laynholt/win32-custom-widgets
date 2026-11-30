@@ -21,7 +21,7 @@ constexpr DWORD MainExStyle = WS_EX_CONTROLPARENT;
 constexpr float InitialClientWidthDip = 960.0f;
 constexpr float InitialClientHeightDip = 620.0f;
 constexpr float MinimumClientWidthDip = 840.0f;
-constexpr float MinimumClientHeightDip = 560.0f;
+constexpr float MinimumClientHeightDip = 580.0f;
 constexpr float MenuBarHeightDip = 32.0f;
 constexpr float DefaultRadiusDip = 8.0f;
 enum Id {
@@ -36,6 +36,7 @@ enum Id {
     Combo,
     Numeric,
     Tabs,
+    Period,
 };
 enum : int {
     MenuOpen = 3001,
@@ -52,7 +53,7 @@ struct Gallery {
     HWND window{}, menuBar{}, dark{}, light{}, accent{}, disabled{}, iconButton{}, menuButton{}, label{},
         informationIcon{}, warningIcon{}, errorIcon{}, separator{}, panel{}, text{}, numeric{},
         checkbox{}, toggle{}, slider{}, radius{}, progress{}, activity{}, combo{}, scroll{}, status{},
-        tabs{}, details{};
+        tabs{}, details{}, period{};
     float radiusDip{DefaultRadiusDip};
     bool lightTheme{};
     std::vector<HWND> rounded;
@@ -184,9 +185,10 @@ void Layout(Gallery& g) {
     MoveWindowDip(g.progress, margin, 350 + contentOffset, column, 18);
     MoveWindowDip(g.activity, margin, 380 + contentOffset, column, 18);
     MoveWindowDip(g.combo, margin, 410 + contentOffset, column, 38);
+    MoveWindowDip(g.period, margin, 458 + contentOffset, (std::min)(column, 320.0f), 34);
 
-    const float headerTop = (wide ? 16 : 462) + contentOffset;
-    const float scrollTop = (wide ? 58 : 510) + contentOffset;
+    const float headerTop = (wide ? 16 : 504) + contentOffset;
+    const float scrollTop = (wide ? 58 : 552) + contentOffset;
     MoveWindowDip(g.panel, right, headerTop, column - 224, 28);
     MoveWindowDip(g.informationIcon, right + column - 214, headerTop + 2, 24, 24);
     MoveWindowDip(g.warningIcon, right + column - 184, headerTop + 2, 24, 24);
@@ -294,6 +296,10 @@ bool CreateGallery(Gallery& g) {
     tabs.items = {{L"Widgets", 1}, {L"Settings", 2}};
     g.tabs = wcw::CreateTabControl(tabs);
 
+    wcw::SegmentedControlOptions period{Base(g.window, Period, L"", L"Period")};
+    period.items = {{L"Day", 1}, {L"Week", 2, false}, {L"Month", 3}};
+    g.period = wcw::CreateSegmentedControl(period);
+
     wcw::ScrollViewOptions scroll{Base(g.window, 0, L"", L"Scrollable widget examples")};
     scroll.contentExtent = {620, 520};
     scroll.trackAppearance.background = wcw::Color::FromRgb(0x24, 0x24, 0x29);
@@ -351,7 +357,7 @@ bool CreateGallery(Gallery& g) {
     return std::ranges::all_of(g.rounded, [](HWND window) { return window != nullptr; }) &&
            g.menuBar && g.accent && g.disabled && g.iconButton && g.menuButton && g.label &&
            g.informationIcon && g.warningIcon && g.errorIcon && g.separator && g.panel && g.slider &&
-           g.radius && g.progress && g.activity && g.scroll && g.status && g.tabs && g.details &&
+           g.radius && g.progress && g.activity && g.scroll && g.status && g.tabs && g.details && g.period &&
            std::ranges::all_of(g.nested, [](const auto& item) { return item.first != nullptr; }) &&
            iconTooltip && sliderTooltip;
 }
@@ -460,6 +466,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
             if (!check) check = wcw::DecodeCheckChangedNotification(lParam, gallery->toggle);
             const auto* selection = wcw::DecodeSelectionChangedNotification(lParam, gallery->tabs);
             if (!selection) selection = wcw::DecodeSelectionChangedNotification(lParam, gallery->combo);
+            if (!selection) selection = wcw::DecodeSelectionChangedNotification(lParam, gallery->period);
             if (value) {
                 if (value->header.hwndFrom == gallery->radius) {
                     gallery->radiusDip = static_cast<float>(value->value);
@@ -476,7 +483,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
                     ShowWindow(gallery->details, note->newIndex == 1 ? SW_SHOWNA : SW_HIDE);
                     SetStatus(*gallery, note->newIndex == 0 ? L"Widgets page" : L"Settings page");
                 } else {
-                    SetStatus(*gallery, std::format(L"Combo selection {} (item id {})",
+                    SetStatus(*gallery, std::format(L"{} selection {} (item id {})",
+                                                    selection->header.hwndFrom == gallery->period
+                                                        ? L"Period" : L"Combo",
                                                     selection->newIndex, selection->newId));
                 }
             }

@@ -111,12 +111,13 @@ void DrawItem(HWND window, const DRAWITEMSTRUCT& item, const TabState& state) {
                                std::max(1.0F, height - inset * 2.0F)};
     const float radius = std::min(paint::ToPixels(style.cornerRadiusDip, dpi),
                                   shape.Height / 2.0F);
-    paint::Fill(graphics, shape, radius, background);
+    const float borderWidth = paint::ToPixels(style.borderWidthDip, dpi);
+    paint::Fill(graphics, shape, radius, background, borderWidth * 0.5f);
     paint::Border(graphics,
                   shape,
                   radius,
                   selected ? style.accent : style.border,
-                  paint::ToPixels(style.borderWidthDip, dpi));
+                  borderWidth);
 
     RECT textBounds = item.rcItem;
     InflateRect(&textBounds, -static_cast<int>(inset), -static_cast<int>(inset));

@@ -89,7 +89,7 @@ void PaintSlider(HWND window, const SliderState& state) {
         const auto trackStyle = ResolveStyle(theme, internal::OverlayStyle(base, state.trackAppearance));
         const auto thumbStyle = ResolveStyle(theme, internal::OverlayStyle(base, state.thumbAppearance));
         const auto enabled = IsWindowEnabled(window) != FALSE;
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        paint::Clear(buffer.dc(), bounds, trackStyle.surface);
         Gdiplus::Graphics graphics(buffer.dc());
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
 

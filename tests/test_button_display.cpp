@@ -427,6 +427,17 @@ int main() {
     RECT paddedClient{};
     GetClientRect(paddedLabel, &paddedClient);
     const auto paddedText = ForegroundBounds(paddedLabel, RGB(0, 0, 0), RGB(255, 255, 255));
+    {
+        // A text change must schedule a repaint, otherwise live values (e.g. "125%") look frozen.
+        wchar_t original[64]{};
+        GetWindowTextW(paddedLabel, original, 64);
+        ValidateRect(paddedLabel, nullptr);
+        SetWindowTextW(paddedLabel, L"changed");
+        RECT dirty{};
+        CHECK(GetUpdateRect(paddedLabel, &dirty, FALSE));
+        SetWindowTextW(paddedLabel, original);
+        UpdateWindow(paddedLabel);
+    }
     CHECK(!IsRectEmpty(&paddedText));
     CHECK(paddedText.left >= 10);
     CHECK(paddedClient.right - paddedText.right >= 10);

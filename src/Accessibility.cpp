@@ -24,8 +24,15 @@ struct Info {
     int focusedChild{};
 };
 
-bool IsMenuKind(AccessibleKind kind) {
-    return kind == AccessibleKind::Menu || kind == AccessibleKind::MenuBar;
+// Kinds whose items are exposed as simple MSAA children.
+bool HasItemChildren(AccessibleKind kind) {
+    return kind == AccessibleKind::Menu || kind == AccessibleKind::MenuBar ||
+           kind == AccessibleKind::SegmentedControl;
+}
+
+// Menu bar and segmented items are unavailable while their window is disabled.
+bool FollowsWindowEnabled(AccessibleKind kind) {
+    return kind == AccessibleKind::MenuBar || kind == AccessibleKind::SegmentedControl;
 }
 
 bool EffectivelyEnabled(HWND window) {
@@ -104,7 +111,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE get_accChildCount(long* count) override {
         if (count) *count = 0;
-        if (!IsMenuKind(info_.kind))
+        if (!HasItemChildren(info_.kind))
             return Forward([&] { return standard_->get_accChildCount(count); });
         const auto ready = Ready();
         if (FAILED(ready)) return ready;
@@ -114,7 +121,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE get_accChild(VARIANT child, IDispatch** result) override {
         if (result) *result = nullptr;
-        if (!IsMenuKind(info_.kind))
+        if (!HasItemChildren(info_.kind))
             return Forward([&] { return standard_->get_accChild(child, result); });
         const auto ready = Ready();
         if (FAILED(ready)) return ready;
@@ -183,7 +190,8 @@ public:
         if (FAILED(ready)) return ready;
         if (MenuItem(child)) {
             role->vt = VT_I4;
-            role->lVal = ROLE_SYSTEM_MENUITEM;
+            role->lVal = info_.kind == AccessibleKind::SegmentedControl ? ROLE_SYSTEM_RADIOBUTTON
+                                                                        : ROLE_SYSTEM_MENUITEM;
             return S_OK;
         }
         const auto selfReady = SelfReady(child, role);
@@ -206,6 +214,7 @@ public:
         case AccessibleKind::Tooltip: role->lVal = ROLE_SYSTEM_TOOLTIP; break;
         case AccessibleKind::Menu: role->lVal = ROLE_SYSTEM_MENUPOPUP; break;
         case AccessibleKind::MenuBar: role->lVal = ROLE_SYSTEM_MENUBAR; break;
+        case AccessibleKind::SegmentedControl: role->lVal = ROLE_SYSTEM_GROUPING; break;
         }
         return S_OK;
     }
@@ -217,8 +226,7 @@ public:
         if (const auto* item = MenuItem(child)) {
             state->vt = VT_I4;
             const bool enabled = item->enabled &&
-                                 (info_.kind != AccessibleKind::MenuBar ||
-                                  EffectivelyEnabled(window_));
+                                 (!FollowsWindowEnabled(info_.kind) || EffectivelyEnabled(window_));
             auto flags = enabled ? STATE_SYSTEM_FOCUSABLE : STATE_SYSTEM_UNAVAILABLE;
             if (item->checked) flags |= STATE_SYSTEM_CHECKED;
             if (item->hasPopup) flags |= STATE_SYSTEM_HASPOPUP;
@@ -244,7 +252,8 @@ public:
             info_.kind == AccessibleKind::Toggle || info_.kind == AccessibleKind::TextBox ||
             info_.kind == AccessibleKind::NumericBox || info_.kind == AccessibleKind::Slider ||
             info_.kind == AccessibleKind::ComboBox || info_.kind == AccessibleKind::ScrollView ||
-            info_.kind == AccessibleKind::MenuBar)
+            info_.kind == AccessibleKind::MenuBar ||
+            info_.kind == AccessibleKind::SegmentedControl)
             flags |= STATE_SYSTEM_FOCUSABLE;
         if ((info_.kind == AccessibleKind::Button || info_.kind == AccessibleKind::Checkbox ||
              info_.kind == AccessibleKind::Toggle) &&
@@ -288,7 +297,7 @@ public:
         VariantInit(focus);
         const auto ready = Ready();
         if (FAILED(ready)) return ready;
-        if (IsMenuKind(info_.kind) && info_.focusedChild > 0) {
+        if (HasItemChildren(info_.kind) && info_.focusedChild > 0) {
             focus->vt = VT_I4;
             focus->lVal = info_.focusedChild;
             return S_OK;
@@ -313,7 +322,8 @@ public:
         const auto ready = Ready();
         if (FAILED(ready)) return ready;
         if (MenuItem(child)) {
-            *action = SysAllocString(MenuItem(child)->hasPopup ? L"Open" : L"Execute");
+            *action = SysAllocString(info_.kind == AccessibleKind::SegmentedControl ? L"Select"
+                                     : MenuItem(child)->hasPopup ? L"Open" : L"Execute");
             return *action ? S_OK : E_OUTOFMEMORY;
         }
         const auto selfReady = SelfReady(child, action);
@@ -348,10 +358,11 @@ public:
         if (FAILED(ready)) return ready;
         if (const auto* item = MenuItem(child)) {
             if (!left || !top || !width || !height) return E_POINTER;
-            *left = item->screenBounds.left;
-            *top = item->screenBounds.top;
-            *width = item->screenBounds.right - item->screenBounds.left;
-            *height = item->screenBounds.bottom - item->screenBounds.top;
+            const auto bounds = ScreenBounds(*item);
+            *left = bounds.left;
+            *top = bounds.top;
+            *width = bounds.right - bounds.left;
+            *height = bounds.bottom - bounds.top;
             return S_OK;
         }
         return Forward([&] { return standard_->accLocation(left, top, width, height, child); });
@@ -359,7 +370,7 @@ public:
     HRESULT STDMETHODCALLTYPE accNavigate(long direction, VARIANT start,
                                           VARIANT* destination) override {
         if (destination) VariantInit(destination);
-        if (!IsMenuKind(info_.kind))
+        if (!HasItemChildren(info_.kind))
             return Forward([&] { return standard_->accNavigate(direction, start, destination); });
         const auto ready = Ready();
         if (FAILED(ready)) return ready;
@@ -385,15 +396,15 @@ public:
     }
     HRESULT STDMETHODCALLTYPE accHitTest(long x, long y, VARIANT* child) override {
         if (child) VariantInit(child);
-        if (IsMenuKind(info_.kind)) {
+        if (HasItemChildren(info_.kind)) {
             const auto ready = Ready();
             if (FAILED(ready)) return ready;
             if (!child) return E_POINTER;
             if (!WindowRegionContainsScreenPoint(window_, {x, y})) return S_FALSE;
             for (size_t index = 0; index < info_.menuItems.size(); ++index) {
-                const auto& item = info_.menuItems[index];
-                if (!item.offscreen && x >= item.screenBounds.left && x < item.screenBounds.right &&
-                    y >= item.screenBounds.top && y < item.screenBounds.bottom) {
+                const auto bounds = ScreenBounds(info_.menuItems[index]);
+                if (!info_.menuItems[index].offscreen && x >= bounds.left && x < bounds.right &&
+                    y >= bounds.top && y < bounds.bottom) {
                     child->vt = VT_I4;
                     child->lVal = static_cast<long>(index + 1);
                     return S_OK;
@@ -410,7 +421,7 @@ public:
         if (FAILED(ready)) return ready;
         if (const auto* item = MenuItem(child)) {
             if (!item->enabled ||
-                (info_.kind == AccessibleKind::MenuBar && !EffectivelyEnabled(window_)))
+                (FollowsWindowEnabled(info_.kind) && !EffectivelyEnabled(window_)))
                 return E_ACCESSDENIED;
             SendMessageW(window_, MenuActivateAccessibleMessage, item->row, 0);
             return S_OK;
@@ -459,10 +470,17 @@ private:
     }
 
     const AccessibleMenuItem* MenuItem(const VARIANT& child) const {
-        if (!IsMenuKind(info_.kind) || child.vt != VT_I4 || child.lVal <= 0 ||
+        if (!HasItemChildren(info_.kind) || child.vt != VT_I4 || child.lVal <= 0 ||
             child.lVal > static_cast<long>(info_.menuItems.size()))
             return nullptr;
         return &info_.menuItems[static_cast<size_t>(child.lVal - 1)];
+    }
+
+    RECT ScreenBounds(const AccessibleMenuItem& item) const {
+        auto bounds = item.screenBounds;
+        if (info_.kind == AccessibleKind::SegmentedControl)
+            MapWindowPoints(window_, nullptr, reinterpret_cast<POINT*>(&bounds), 2);
+        return bounds;
     }
 
     template <class Function>
@@ -546,6 +564,18 @@ void UpdateMenuAccessibility(HWND window, std::vector<AccessibleMenuItem> items,
 void UpdateMenuBarAccessibility(HWND window, std::vector<AccessibleMenuItem> items,
                                 int focusedChild) {
     UpdateMenu(window, AccessibleKind::MenuBar, std::move(items), focusedChild);
+}
+
+void RegisterSegmentedAccessibility(HWND window, const ControlOptions& options,
+                                    std::vector<AccessibleMenuItem> items) {
+    if (window)
+        Entries()[window] = {{AccessibleKind::SegmentedControl, options.accessibleName,
+                              options.text, false, false, std::move(items)}, nullptr};
+}
+
+void UpdateSegmentedAccessibility(HWND window, std::vector<AccessibleMenuItem> items,
+                                  int focusedChild) {
+    UpdateMenu(window, AccessibleKind::SegmentedControl, std::move(items), focusedChild);
 }
 
 bool HandleAccessibilityMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam,

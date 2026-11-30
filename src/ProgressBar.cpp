@@ -65,15 +65,16 @@ void PaintProgress(HWND window, const ProgressState& state) {
         const auto theme = GetTheme();
         const auto style = ResolveStyle(theme, internal::WindowStyleOverride(window));
         const auto enabled = IsWindowEnabled(window) != FALSE;
-        paint::Clear(buffer.dc(), bounds, theme.palette.window);
+        paint::Clear(buffer.dc(), bounds, style.surface);
         Gdiplus::Graphics graphics(buffer.dc());
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         const Gdiplus::RectF track{0, 0, static_cast<float>(bounds.right),
                                    static_cast<float>(bounds.bottom)};
         const auto radius = paint::ToPixels(style.cornerRadiusDip, dpi);
-        paint::Fill(graphics, track, radius, enabled ? style.background : style.disabledSurface);
-        paint::Border(graphics, track, radius, style.border,
-                      paint::ToPixels(style.borderWidthDip, dpi));
+        const float borderWidth = paint::ToPixels(style.borderWidthDip, dpi);
+        paint::Fill(graphics, track, radius, enabled ? style.background : style.disabledSurface,
+                    borderWidth * 0.5f);
+        paint::Border(graphics, track, radius, style.border, borderWidth);
 
         Gdiplus::RectF fill = track;
         if (state.indeterminate) {
