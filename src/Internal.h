@@ -27,6 +27,7 @@ void UnregisterWindow(HWND window);
 bool IsLibraryWindow(HWND window, const wchar_t* className = nullptr);
 StyleOverride WindowStyleOverride(HWND window);
 bool WindowRegionContainsScreenPoint(HWND window, POINT screen);
+void ApplyPopupCornerRegion(HWND window, int width, int height, int radius);
 
 inline StyleOverride OverlayStyle(StyleOverride result, const StyleOverride& local) {
 #define WCW_OVERLAY(member) if (local.member) result.member = local.member

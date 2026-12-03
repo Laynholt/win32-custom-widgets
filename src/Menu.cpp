@@ -621,10 +621,7 @@ void PopupController::UpdateRegion(HWND window) {
     const auto style = internal::ResolveMenuColors(appearance_).style;
     const int radius = (std::max)(
         0, (std::min)({DipToPx(style.cornerRadiusDip, paint::Dpi(window)), width / 2, height / 2}));
-    const auto region = radius ? CreateRoundRectRgn(0, 0, width + 1, height + 1,
-                                                    radius * 2, radius * 2)
-                               : nullptr;
-    if (!SetWindowRgn(window, region, TRUE) && region) DeleteObject(region);
+    internal::ApplyPopupCornerRegion(window, width, height, radius);
 }
 
 void DrawCheck(Gdiplus::Graphics& graphics, RECT bounds, Color color, float width) {

@@ -167,11 +167,7 @@ void PositionPopup(HWND target, const TooltipOptions& options) {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
     const auto style = ResolveStyle(GetTheme(), options.appearance);
     const int radius = std::max(0, DipToPx(style.cornerRadiusDip, dpi));
-    const auto region = radius
-                            ? CreateRoundRectRgn(0, 0, size.cx + 1, size.cy + 1,
-                                                 radius * 2, radius * 2)
-                            : CreateRectRgn(0, 0, size.cx + 1, size.cy + 1);
-    if (region && !SetWindowRgn(manager.popup, region, TRUE)) DeleteObject(region);
+    internal::ApplyPopupCornerRegion(manager.popup, size.cx, size.cy, radius);
     InvalidateRect(manager.popup, nullptr, FALSE);
 }
 

@@ -40,26 +40,21 @@ bool IsOwnedLibraryWindow(HWND window) {
 }
 
 void UpdateWindowRegion(HWND window) {
+    // Child controls anti-alias rounded corners onto style.surface; a 1-bit GDI window region
+    // hard-clips the curve and produces jagged corners.
+    if ((GetWindowLongPtrW(window, GWL_STYLE) & WS_CHILD) != 0) {
+        return;
+    }
     RECT bounds{};
     if (!GetClientRect(window, &bounds)) return;
     const int width = bounds.right - bounds.left;
     const int height = bounds.bottom - bounds.top;
     const auto found = State().overrides.find(window);
     const auto local = found == State().overrides.end() ? StyleOverride{} : found->second;
-    if (local.surface) {
-        SetWindowRgn(window, nullptr, TRUE);
-        return;
-    }
     const auto style = ResolveStyle(State().theme, local);
     const int radius = (std::max)(
         0, (std::min)({DipToPx(style.cornerRadiusDip, paint::Dpi(window)), width / 2, height / 2}));
-    if (!radius) {
-        SetWindowRgn(window, nullptr, TRUE);
-        return;
-    }
-    const auto region = CreateRoundRectRgn(0, 0, width + 1, height + 1,
-                                           radius * 2, radius * 2);
-    if (region && !SetWindowRgn(window, region, TRUE)) DeleteObject(region);
+    internal::ApplyPopupCornerRegion(window, width, height, radius);
 }
 
 } // namespace
@@ -226,6 +221,33 @@ bool WindowRegionContainsScreenPoint(HWND window, POINT screen) {
                           (type != NULLREGION && PtInRegion(region, client.x, client.y));
     DeleteObject(region);
     return contains;
+}
+
+void ApplyPopupCornerRegion(HWND window, int width, int height, int radius) {
+    if (!window || width <= 0 || height <= 0) return;
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    static const auto dwmSetAttr = []() -> DwmSetWindowAttributeFn {
+        if (const HMODULE module = LoadLibraryExW(
+                L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+            return reinterpret_cast<DwmSetWindowAttributeFn>(
+                GetProcAddress(module, "DwmSetWindowAttribute"));
+        }
+        return nullptr;
+    }();
+    if (dwmSetAttr) {
+        constexpr DWORD kCornerPreference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE (Win11+)
+        const DWORD preference = radius > 0 ? 2U /* DWMWCP_ROUND */ : 1U /* DWMWCP_DONOTROUND */;
+        if (SUCCEEDED(dwmSetAttr(window, kCornerPreference, &preference, sizeof(preference)))) {
+            SetWindowRgn(window, nullptr, TRUE);
+            return;
+        }
+    }
+    if (radius <= 0) {
+        SetWindowRgn(window, nullptr, TRUE);
+        return;
+    }
+    const auto region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+    if (region && !SetWindowRgn(window, region, TRUE)) DeleteObject(region);
 }
 
 bool HandleControlMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam,

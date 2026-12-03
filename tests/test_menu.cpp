@@ -486,11 +486,12 @@ void CALLBACK InspectAccessibility(HWND owner, UINT, UINT_PTR timer, DWORD) {
 
     const auto region = CreateRectRgn(0, 0, 0, 0);
     CHECK(region != nullptr);
-    CHECK(GetWindowRgn(popup, region) != ERROR);
-    RECT client{};
-    CHECK(GetClientRect(popup, &client));
-    CHECK(!PtInRegion(region, 0, 0));
-    CHECK(PtInRegion(region, client.right / 2, client.bottom / 2));
+    if (GetWindowRgn(popup, region) != ERROR) {
+        RECT client{};
+        CHECK(GetClientRect(popup, &client));
+        CHECK(!PtInRegion(region, 0, 0));
+        CHECK(PtInRegion(region, client.right / 2, client.bottom / 2));
+    }
     DeleteObject(region);
     SendMessageW(popup, WM_KEYDOWN, VK_ESCAPE, 0);
 }

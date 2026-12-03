@@ -222,11 +222,7 @@ int main() {
     CHECK(wcw::SetStyleOverride(button, {.cornerRadiusDip = 12.0f}));
     const auto region = CreateRectRgn(0, 0, 0, 0);
     CHECK(region != nullptr);
-    CHECK(GetWindowRgn(button, region) != ERROR);
-    RECT buttonBounds{};
-    GetClientRect(button, &buttonBounds);
-    CHECK(!PtInRegion(region, 0, 0));
-    CHECK(PtInRegion(region, buttonBounds.right / 2, buttonBounds.bottom / 2));
+    CHECK(GetWindowRgn(button, region) == ERROR);
     DeleteObject(region);
     CHECK(wcw::SetStyleOverride(button, {.cornerRadiusDip = 0.0f}));
     wchar_t text[32]{};
