@@ -31,7 +31,8 @@ RuntimeState& State() {
 }
 
 bool IsOwnedLibraryWindow(HWND window) {
-    if (!IsWindow(window) || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId() ||
+    // Library windows all belong to the UI thread, so other threads get the documented handle error.
+    if (!internal::OnUiThread() || !IsWindow(window) || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId() ||
         !State().windows.contains(window)) {
         SetLastError(ERROR_INVALID_WINDOW_HANDLE);
         return false;
@@ -137,6 +138,7 @@ void Shutdown() {
 }
 
 void SetTheme(const Theme& theme) {
+    if (!internal::OnUiThread()) return;
     auto& state = State();
     state.theme = theme;
     paint::ClearFontCache();
@@ -166,6 +168,13 @@ bool ClearStyleOverride(HWND window) {
 
 namespace internal {
 
+bool OnUiThread() {
+    const auto thread = State().uiThread;
+    if (!thread || thread == GetCurrentThreadId()) return true;
+    SetLastError(ERROR_INVALID_THREAD_ID);
+    return false;
+}
+
 HINSTANCE Instance() {
     return State().instance;
 }
@@ -185,10 +194,11 @@ bool RegisterControlClass(const wchar_t* name, WNDPROC procedure, UINT style) {
 }
 
 void RegisterWindow(HWND window) {
-    if (window) State().windows.insert(window);
+    if (window && OnUiThread()) State().windows.insert(window);
 }
 
 void UnregisterWindow(HWND window) {
+    if (!OnUiThread()) return;
     State().windows.erase(window);
     State().overrides.erase(window);
 }

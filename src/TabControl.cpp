@@ -251,6 +251,7 @@ LRESULT CALLBACK TabSubclassProc(HWND window, UINT message, WPARAM wParam, LPARA
 } // namespace
 
 HWND CreateTabControl(const TabControlOptions& options) {
+    if (!internal::OnUiThread()) return nullptr;
     if (!options.parent || !IsWindow(options.parent) ||
         GetWindowThreadProcessId(options.parent, nullptr) != GetCurrentThreadId()) {
         SetLastError(ERROR_INVALID_WINDOW_HANDLE);

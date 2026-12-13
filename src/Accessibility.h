@@ -40,8 +40,6 @@ struct AccessibleMenuItem {
     bool expanded{};
 };
 
-inline constexpr UINT MenuActivateAccessibleMessage = WM_APP + 0x58B;
-
 void RegisterAccessibility(HWND window, AccessibleKind kind, const ControlOptions& options,
                            bool readOnly = false, bool password = false,
                            std::optional<std::wstring> fallbackName = std::nullopt);

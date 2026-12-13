@@ -9,7 +9,45 @@
 
 namespace wcw::internal {
 
-inline constexpr UINT ThemeChangedMessage = WM_APP + 0x570;
+// Private messages of the library's window classes. One enum keeps every value unique:
+// append new messages at the end, never assign explicit values.
+enum PrivateMessage : UINT {
+    ThemeChangedMessage = WM_APP + 0x570,
+    TextBoxSetTextMessage,
+    TextBoxGetTextMessage,
+    TextBoxSetErrorMessage,
+    NumericSetValueMessage,
+    NumericGetValueMessage,
+    NumericStepMessage,
+    BooleanSetMessage,
+    BooleanGetMessage,
+    SliderSetValueMessage,
+    SliderGetValueMessage,
+    ProgressSetValueMessage,
+    ProgressGetValueMessage,
+    ProgressSetIndeterminateMessage,
+    ComboSetItemsMessage,
+    ComboSetSelectionMessage,
+    ComboGetSelectionMessage,
+    ScrollSetExtentMessage,
+    ScrollSetOffsetMessage,
+    ScrollGetOffsetMessage,
+    ScrollGetContentMessage,
+    ComboGetAccessibleValueMessage,
+    ButtonGetPressedMessage,
+    ComboGetOpenMessage,
+    ProgressGetIndeterminateMessage,
+    ButtonSetMenuItemsMessage,
+    ButtonGetMenuStateMessage,
+    MenuBarSetItemsMessage,
+    MenuBarHitTestMessage,
+    MenuBarNextItemMessage,
+    SetAccessibleNameMessage,
+    SegmentSetSelectionMessage,
+    SegmentGetSelectionMessage,
+    SegmentSetEnabledMessage,
+    MenuActivateAccessibleMessage,
+};
 
 struct MenuColors {
     ResolvedStyle style;
@@ -43,8 +81,16 @@ inline StyleOverride OverlayStyle(StyleOverride result, const StyleOverride& loc
     return result;
 }
 
+// True on the thread that called Initialize, or before Initialize. Runtime state is unsynchronized,
+// so every path that touches it must check this first; failures set ERROR_INVALID_THREAD_ID.
+bool OnUiThread();
+
 template <LRESULT (*Procedure)(HWND, UINT, WPARAM, LPARAM)>
 LRESULT CALLBACK SafeWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    // One choke point for every library class: a window on another thread fails WM_NCCREATE
+    // and never reaches control code, including its WM_NCDESTROY cleanup.
+    if (!OnUiThread())
+        return message == WM_NCCREATE ? FALSE : DefWindowProcW(window, message, wParam, lParam);
     try {
         return Procedure(window, message, wParam, lParam);
     } catch (const std::bad_alloc&) {
@@ -81,40 +127,6 @@ PopupMenuResult ShowMenuBarPopup(HWND commandTarget, HWND source, RECT anchor,
                                  const StyleOverride& appearance, HWND menuBar, int topIndex);
 void CancelPopupMenu(HWND source);
 bool IsPopupMenuWindow(HWND source, HWND window);
-
-inline constexpr UINT TextBoxSetTextMessage = WM_APP + 0x571;
-inline constexpr UINT TextBoxGetTextMessage = WM_APP + 0x572;
-inline constexpr UINT TextBoxSetErrorMessage = WM_APP + 0x573;
-inline constexpr UINT NumericSetValueMessage = WM_APP + 0x574;
-inline constexpr UINT NumericGetValueMessage = WM_APP + 0x575;
-inline constexpr UINT NumericStepMessage = WM_APP + 0x576;
-inline constexpr UINT BooleanSetMessage = WM_APP + 0x577;
-inline constexpr UINT BooleanGetMessage = WM_APP + 0x578;
-inline constexpr UINT SliderSetValueMessage = WM_APP + 0x579;
-inline constexpr UINT SliderGetValueMessage = WM_APP + 0x57A;
-inline constexpr UINT ProgressSetValueMessage = WM_APP + 0x57B;
-inline constexpr UINT ProgressGetValueMessage = WM_APP + 0x57C;
-inline constexpr UINT ProgressSetIndeterminateMessage = WM_APP + 0x57D;
-inline constexpr UINT ComboSetItemsMessage = WM_APP + 0x57E;
-inline constexpr UINT ComboSetSelectionMessage = WM_APP + 0x57F;
-inline constexpr UINT ComboGetSelectionMessage = WM_APP + 0x580;
-inline constexpr UINT ScrollSetExtentMessage = WM_APP + 0x581;
-inline constexpr UINT ScrollSetOffsetMessage = WM_APP + 0x582;
-inline constexpr UINT ScrollGetOffsetMessage = WM_APP + 0x583;
-inline constexpr UINT ScrollGetContentMessage = WM_APP + 0x584;
-inline constexpr UINT ComboGetAccessibleValueMessage = WM_APP + 0x585;
-inline constexpr UINT ButtonGetPressedMessage = WM_APP + 0x586;
-inline constexpr UINT ComboGetOpenMessage = WM_APP + 0x587;
-inline constexpr UINT ProgressGetIndeterminateMessage = WM_APP + 0x588;
-inline constexpr UINT ButtonSetMenuItemsMessage = WM_APP + 0x589;
-inline constexpr UINT ButtonGetMenuStateMessage = WM_APP + 0x58A;
-inline constexpr UINT MenuBarSetItemsMessage = WM_APP + 0x58B;
-inline constexpr UINT MenuBarHitTestMessage = WM_APP + 0x58C;
-inline constexpr UINT MenuBarNextItemMessage = WM_APP + 0x58D;
-inline constexpr UINT SetAccessibleNameMessage = WM_APP + 0x58E;
-inline constexpr UINT SegmentSetSelectionMessage = WM_APP + 0x58F;
-inline constexpr UINT SegmentGetSelectionMessage = WM_APP + 0x590;
-inline constexpr UINT SegmentSetEnabledMessage = WM_APP + 0x591;
 
 HWND CreateNumericBoxWindow(const NumericBoxOptions& options);
 bool IsTextBoxWindow(HWND window, bool numericOnly = false);

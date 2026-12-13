@@ -585,16 +585,15 @@ LRESULT MenuBarProcImpl(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
         if (state) SyncAccessibility(window, *state);
         return DefWindowProcW(window, message, wParam, lParam);
     case internal::MenuBarSetItemsMessage:
-        if (lParam) {
-            if (!state) return FALSE;
-            if (state->menuMode && !state->popupOpen) CancelMenuMode(window);
-            state->items = *reinterpret_cast<const std::vector<MenuItem>*>(lParam);
-            state->hot = -1;
-            state->active = -1;
-            state->pressed = false;
-            Layout(window, *state);
-            return TRUE;
-        }
+        if (!lParam || !state) return FALSE;
+        if (state->menuMode && !state->popupOpen) CancelMenuMode(window);
+        state->items = *reinterpret_cast<const std::vector<MenuItem>*>(lParam);
+        state->hot = -1;
+        state->active = -1;
+        state->pressed = false;
+        Layout(window, *state);
+        return TRUE;
+    case internal::MenuActivateAccessibleMessage:
         if (state) {
             const auto child = static_cast<int>(wParam);
             if (child >= 1 && child <= static_cast<int>(state->items.size()))

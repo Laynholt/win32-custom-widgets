@@ -1,6 +1,7 @@
 #include "Test.h"
 
 #include <wcw/Control.h>
+#include <wcw/Controls.h>
 #include <wcw/Runtime.h>
 
 #include "../src/Internal.h"
@@ -80,6 +81,43 @@ int main() {
     checkWorkerWindow.set_value();
     CHECK(workerWindowUnchanged.get_future().get());
     worker.join();
+
+    // Runtime state is unsynchronized: every entry point refuses threads other than the UI thread.
+    struct WorkerChecks {
+        bool registerRefused{}, themeRefused{}, labelRefused{}, tabRefused{};
+    } checks;
+    std::thread([&] {
+        const auto window = CreateWindowExW(0, windowClass.lpszClassName, L"", 0, 0, 0, 0, 0,
+                                            HWND_MESSAGE, nullptr, instance, nullptr);
+        SetLastError(ERROR_SUCCESS);
+        wcw::internal::RegisterWindow(window);
+        checks.registerRefused = GetLastError() == ERROR_INVALID_THREAD_ID;
+        SetLastError(ERROR_SUCCESS);
+        wcw::SetTheme(wcw::DarkTheme());
+        checks.themeRefused = GetLastError() == ERROR_INVALID_THREAD_ID;
+        wcw::ControlOptions label;
+        label.parent = window;
+        label.bounds = {0, 0, 10, 10};
+        checks.labelRefused = wcw::CreateLabel(label) == nullptr;
+        wcw::TabControlOptions tabs;
+        tabs.parent = window;
+        tabs.items = {{L"Tab"}};
+        checks.tabRefused = wcw::CreateTabControl(tabs) == nullptr;
+        DestroyWindow(window);
+    }).join();
+    CHECK(checks.registerRefused);
+    CHECK(checks.themeRefused);
+    CHECK(checks.labelRefused);
+    CHECK(checks.tabRefused);
+    CHECK(wcw::GetTheme().palette.window == light.palette.window);
+
+    wcw::ControlOptions uiLabel;
+    uiLabel.parent = parent;
+    uiLabel.bounds = {0, 0, 10, 10};
+    const auto uiThreadLabel = wcw::CreateLabel(uiLabel);
+    CHECK(uiThreadLabel != nullptr);
+    CHECK(wcw::internal::IsLibraryWindow(uiThreadLabel));
+    DestroyWindow(uiThreadLabel);
 
     CHECK(wcw::internal::SafeWindowProc<TestProc>(nullptr, WM_NULL, 0, 0) == 42);
     SetLastError(ERROR_SUCCESS);
